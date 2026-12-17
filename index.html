@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>MP3プレーヤー</title>
 <meta name="claude:search" content="iPhoneのファイルアプリにあるMP3を取り込んで再生する音楽プレーヤー。曲とプレイリストは保存され、名前を付けたプレイリストを作って曲を追加・並べ替えできる。再生・一時停止・曲送り・シーク・シャッフル・リピートを備えた、暗い背景に大きなジャケット表示の音楽アプリ風の画面。">
-<meta name="theme-color" content="#14101f">
+<meta name="theme-color" content="#0b1222">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="MP3プレーヤー">
@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@400;700;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#14101f;--panel:#1f1930;--line:#2f2745;--ink:#f4f1fb;--mute:#a69cc0;--acc:#ff5c8a;--acc2:#7c5cff}
+:root{color-scheme:dark;--bg:#0b1222;--panel:#152038;--line:#22304f;--ink:#eef4ff;--mute:#94a6c8;--acc:#3b82f6;--acc2:#22d3ee}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "M PLUS 1p",-apple-system,"Hiragino Sans",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-width:44px;min-height:44px;border-radius:12px;display:inline-grid;place-items:center}
@@ -31,7 +31,7 @@ h1{font-size:20px;font-weight:800;margin:0}
 .now{margin-top:16px;display:grid;gap:14px}
 .art{aspect-ratio:1;width:min(100%,320px);margin:0 auto;border-radius:24px;overflow:hidden;background:radial-gradient(circle at 30% 25%,var(--acc) 0,transparent 55%),radial-gradient(circle at 75% 80%,var(--acc2) 0,transparent 60%),var(--panel);display:grid;place-items:center;box-shadow:0 20px 60px #0008}
 .art img{width:100%;height:100%;object-fit:cover;display:block}
-.art .disc{width:46%;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,#0000 0 3px,#0002 3px 4px),#1a1426;display:grid;place-items:center;box-shadow:0 0 0 6px #fff1}
+.art .disc{width:46%;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,#0000 0 3px,#0002 3px 4px),#0f1a30;display:grid;place-items:center;box-shadow:0 0 0 6px #fff1}
 .art .disc::after{content:"";width:22%;aspect-ratio:1;border-radius:50%;background:var(--acc)}
 .playing .disc{animation:spin 6s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
@@ -76,7 +76,7 @@ li.cur .t b,li.cur .n{color:var(--acc)}
 li .ib{color:var(--mute);min-width:40px}
 li .ib svg{width:20px;height:20px}
 li .ib.armed{color:#fff;background:#c0264f}
-.miss{background:#3a1d2c;color:#ffc2d4;border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
+.miss{background:#14284d;color:#bcd6ff;border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
 .stat{color:var(--mute);font-size:12px;margin:12px 0 0}
 li.off{opacity:.55}
 .empty{color:var(--mute);text-align:center;padding:28px 8px;font-size:15px}
