@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>MP3プレーヤー</title>
-<meta name="claude:search" content="iPhoneのファイルアプリにあるMP3を取り込んで再生する音楽プレーヤー。曲とプレイリストは保存され、名前を付けたプレイリストを作って曲を追加・並べ替えできる。再生・一時停止・曲送り・シーク・シャッフル・リピートを備えた、暗い背景に大きなジャケット表示の音楽アプリ風の画面。">
+<meta name="claude:search" content="iPhoneのファイルアプリにあるMP3を取り込んで再生する音楽プレーヤー。曲とプレイリストは保存され、名前を付けたプレイリストを作って曲を追加・並べ替えできる。再生・一時停止・曲送り・シーク・シャッフル・リピートを備え、曲に合わせて動く音量バー（スペクトラム）を大きく表示する、紺色の音楽アプリ風の画面。">
 <meta name="theme-color" content="#0b1222">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -30,7 +30,8 @@ h1{font-size:20px;font-weight:800;margin:0}
 #file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .now{margin-top:16px;display:grid;gap:14px}
 .art{aspect-ratio:1;width:min(100%,320px);margin:0 auto;border-radius:24px;overflow:hidden;background:radial-gradient(circle at 30% 25%,var(--acc) 0,transparent 55%),radial-gradient(circle at 75% 80%,var(--acc2) 0,transparent 60%),var(--panel);display:grid;place-items:center;box-shadow:0 20px 60px #0008}
-.art img{width:100%;height:100%;object-fit:cover;display:block}
+.art{cursor:pointer;background:radial-gradient(circle at 50% 110%,color-mix(in srgb,var(--acc) 35%,transparent) 0,transparent 60%),var(--panel)!important}
+.art canvas{width:100%;height:100%;display:block}
 .art .disc{width:46%;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,#0000 0 3px,#0002 3px 4px),#0f1a30;display:grid;place-items:center;box-shadow:0 0 0 6px #fff1}
 .art .disc::after{content:"";width:22%;aspect-ratio:1;border-radius:50%;background:var(--acc)}
 .playing .disc{animation:spin 6s linear infinite}
@@ -103,7 +104,7 @@ dialog .sub{color:var(--mute);font-size:14px;margin:0 0 8px}
 </header>
 
 <div class="now" id="now">
-  <div class="art" id="art"><div class="disc"></div></div>
+  <div class="art" id="art" role="img" aria-label="音量の動き（タップで表示を切り替え）"><canvas id="viz"></canvas></div>
   <div class="meta">
     <p id="title">曲が選ばれていません</p>
     <p id="artist">「曲を追加」からファイルアプリのMP3を選んでください</p>
@@ -312,14 +313,13 @@ function showNow(){
   $('title').textContent=s?s.title:'曲が選ばれていません';
   $('artist').textContent=s?[s.artist,s.album].filter(Boolean).join(' ・ '):'「曲を追加」からファイルアプリのMP3を選んでください';
   $('from').textContent=s&&qname?`再生中のリスト：${qname}`:'';
-  $('art').innerHTML=s&&s.picUrl?`<img alt="" src="${esc(s.picUrl)}">`:'<div class="disc"></div>';
   document.title=s?`${s.title} - MP3プレーヤー`:'MP3プレーヤー';
   if('mediaSession' in navigator&&s){try{navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album||qname,artwork:s.picUrl?[{src:s.picUrl,sizes:'512x512',type:s.pic.type}]:[]})}catch{}}
   render();
 }
 function load(qi,autoplay){
   const s=songs.get(queue[qi]);if(!s||!s.url)return;
-  cur=s.id;au.src=s.url;showNow();if(autoplay)play();
+  cur=s.id;au.src=s.url;analyze(s);showNow();if(autoplay)play();
 }
 function play(){
   if(!cur&&songs.size){const v=viewIds().filter(ok),a=[...songs.keys()].filter(ok);if(!a.length){say('曲データがありません。「曲を追加」で選び直してください');return}setQueue(v.length?v:a,v.length?viewName():'すべての曲',true);return}
@@ -356,6 +356,77 @@ if('mediaSession' in navigator){
   h('nexttrack',()=>step(1));
   h('seekto',e=>{au.currentTime=e.seekTime});
 }
+
+// ---- 音量ビジュアライザー（再生経路は変えず、曲を別途解析して再生位置に同期） ----
+const FPS=30,NB=28,vcache=new Map();let vmode=0,vcur=null;
+const vbar=new Float32Array(NB),vpeak=new Float32Array(NB);let vlev=0;
+function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+  for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a);for(let i=0;i<n;i+=len){let cr=1,ci=0;for(let k=0;k<len/2;k++){const p=i+k,q=p+len/2,tr=re[q]*cr-im[q]*ci,ti=re[q]*ci+im[q]*cr;re[q]=re[p]-tr;im[q]=im[p]-ti;re[p]+=tr;im[p]+=ti;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}}
+async function analyze(s){
+  vcur=s.id;if(vcache.has(s.id)||!s.blob)return;
+  const job={bands:null,lev:null};vcache.set(s.id,job);
+  try{
+    const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!OAC)return;
+    const ac=new OAC(1,44100,44100);
+    const ab=await s.blob.arrayBuffer();
+    const buf=await new Promise((res,rej)=>{const p=ac.decodeAudioData(ab,res,rej);if(p&&p.then)p.then(res,rej)}).catch(()=>null);
+    if(!buf)return;
+    const sr=buf.sampleRate,ch0=buf.getChannelData(0),ch1=buf.numberOfChannels>1?buf.getChannelData(1):null;
+    const N=1024,hop=Math.round(sr/FPS),frames=Math.floor(ch0.length/hop);
+    const bands=new Uint8Array(frames*NB),lev=new Uint8Array(frames),re=new Float32Array(N),im=new Float32Array(N),win=new Float32Array(N);
+    for(let i=0;i<N;i++)win[i]=.5-.5*Math.cos(2*Math.PI*i/(N-1));
+    const edges=[];for(let b=0;b<=NB;b++)edges.push(Math.max(1,Math.round(60*Math.pow(16000/60,b/NB)/(sr/N))));
+    for(let f=0;f<frames;f++){
+      const o=f*hop;let sum=0;
+      for(let i=0;i<N;i++){const x=o+i<ch0.length?(ch1?(ch0[o+i]+ch1[o+i])/2:ch0[o+i]):0;re[i]=x*win[i];im[i]=0;sum+=x*x}
+      lev[f]=Math.min(255,Math.max(0,(20*Math.log10(Math.sqrt(sum/N)+1e-9)+50)/50*255));
+      fft(re,im);
+      for(let b=0;b<NB;b++){let m=0;const e=Math.max(edges[b+1],edges[b]+1);for(let k=edges[b];k<e&&k<N/2;k++){const v=re[k]*re[k]+im[k]*im[k];if(v>m)m=v}
+        bands[f*NB+b]=Math.min(255,Math.max(0,(10*Math.log10(m+1e-12)+10)/45*255))}
+      if(f%400===399)await new Promise(r=>setTimeout(r,0));
+      if(!vcache.has(s.id))return;
+    }
+    job.bands=bands;job.lev=lev;
+    if(vcache.size>4)vcache.delete(vcache.keys().next().value);
+  }catch{}
+}
+const vc=$('viz'),vx=vc.getContext('2d');
+function vsize(){const r=vc.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);vc.width=Math.round(r.width*d);vc.height=Math.round(r.height*d)}
+const vro=new ResizeObserver(vsize);vro.observe(vc);
+$('art').addEventListener('click',()=>{vmode=(vmode+1)%2;say(vmode?'表示：リング':'表示：バー')});
+function vdraw(){
+  requestAnimationFrame(vdraw);
+  if(document.hidden||!vc.width)return;
+  const job=vcache.get(vcur),playing=!au.paused&&cur===vcur;
+  const f=Math.floor(au.currentTime*FPS);
+  for(let b=0;b<NB;b++){
+    let t=0;if(playing&&job&&job.bands&&f*NB+b<job.bands.length)t=job.bands[f*NB+b]/255;
+    else if(playing&&job&&!job.bands)t=.15+.1*Math.sin(performance.now()/300+b*.6);
+    vbar[b]=t>vbar[b]?vbar[b]+(t-vbar[b])*.6:vbar[b]*.88+t*.12;
+    vpeak[b]=Math.max(vbar[b],vpeak[b]-.008);
+  }
+  const lt=playing&&job&&job.lev&&f<job.lev.length?job.lev[f]/255:0;vlev=lt>vlev?lt:vlev*.9+lt*.1;
+  const W=vc.width,H=vc.height,cs=getComputedStyle(document.documentElement),A=cs.getPropertyValue('--acc').trim(),B=cs.getPropertyValue('--acc2').trim();
+  vx.clearRect(0,0,W,H);
+  const g=vx.createLinearGradient(0,H,0,0);g.addColorStop(0,A);g.addColorStop(1,B);
+  if(vmode===0){
+    const pad=W*.08,gap=W*.008,bw=(W-pad*2-gap*(NB-1))/NB,base=H*.8,maxh=H*.56;
+    vx.fillStyle=g;
+    for(let b=0;b<NB;b++){const h=Math.max(H*.012,vbar[b]*maxh),x=pad+b*(bw+gap);vx.beginPath();vx.roundRect?vx.roundRect(x,base-h,bw,h,bw/2):vx.rect(x,base-h,bw,h);vx.fill();
+      vx.globalAlpha=.25;vx.fillRect(x,base+H*.02,bw,h*.25);vx.globalAlpha=1;
+      vx.fillStyle='#eef4ff';vx.fillRect(x,base-vpeak[b]*maxh-H*.012,bw,H*.006);vx.fillStyle=g}
+    vx.fillStyle=cs.getPropertyValue('--mute').trim();vx.font=`${Math.round(H*.045)}px sans-serif`;vx.textAlign='left';
+    vx.fillText('音量',pad,H*.12);vx.fillStyle=g;vx.fillRect(pad,H*.15,(W-pad*2)*vlev,H*.02);
+    vx.globalAlpha=.2;vx.fillRect(pad,H*.15,W-pad*2,H*.02);vx.globalAlpha=1;
+  }else{
+    const cx=W/2,cy=H/2,r0=Math.min(W,H)*.2,rl=Math.min(W,H)*.25;
+    vx.strokeStyle=g;vx.lineCap='round';vx.lineWidth=Math.min(W,H)*.022;
+    for(let i=0;i<NB*2;i++){const b=i<NB?i:NB*2-1-i,a=i/(NB*2)*Math.PI*2-Math.PI/2,l=r0+vbar[b]*rl;
+      vx.beginPath();vx.moveTo(cx+Math.cos(a)*r0,cy+Math.sin(a)*r0);vx.lineTo(cx+Math.cos(a)*l,cy+Math.sin(a)*l);vx.stroke()}
+    vx.fillStyle=A;vx.globalAlpha=.25+vlev*.6;vx.beginPath();vx.arc(cx,cy,r0*(.45+vlev*.35),0,Math.PI*2);vx.fill();vx.globalAlpha=1;
+  }
+}
+requestAnimationFrame(vdraw);
 
 // ---- ダイアログ ----
 function dialog(html,onOk){
