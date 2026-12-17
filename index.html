@@ -24,10 +24,12 @@ button:disabled{opacity:.35}
 svg{width:24px;height:24px;fill:currentColor}
 main{max-width:560px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px}
-h1{font-size:20px;font-weight:800;margin:0}
+h1{font-size:18px;font-weight:800;margin:0;white-space:nowrap}
+.picks{display:flex;gap:8px}
 .pick{background:var(--acc);color:#fff;font-weight:700;padding:0 16px;border-radius:999px;min-height:44px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
-.pick svg{width:20px;height:20px}
-#file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.pick.sub{background:none;color:var(--acc);border:1.5px solid var(--acc);padding:0 12px}
+.pick svg{width:20px;height:20px;flex:none}
+#file,#dir{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .now{margin-top:16px;display:grid;gap:14px}
 .art{aspect-ratio:1;width:min(100%,320px);margin:0 auto;border-radius:24px;overflow:hidden;background:radial-gradient(circle at 30% 25%,var(--acc) 0,transparent 55%),radial-gradient(circle at 75% 80%,var(--acc2) 0,transparent 60%),var(--panel);display:grid;place-items:center;box-shadow:0 20px 60px #0008}
 .art{cursor:pointer;background:radial-gradient(circle at 50% 110%,color-mix(in srgb,var(--acc) 35%,transparent) 0,transparent 60%),var(--panel)!important}
@@ -99,8 +101,12 @@ dialog .sub{color:var(--mute);font-size:14px;margin:0 0 8px}
 <main>
 <header>
   <h1>MP3プレーヤー</h1>
+  <div class="picks">
+  <label class="pick sub" for="dir" tabindex="0"><svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>フォルダ</label>
   <label class="pick" for="file" tabindex="0"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>曲を追加</label>
+  </div>
   <input id="file" type="file" accept="audio/mpeg,audio/mp3,.mp3" multiple>
+  <input id="dir" type="file" webkitdirectory multiple>
 </header>
 
 <div class="now" id="now">
@@ -135,7 +141,8 @@ dialog .sub{color:var(--mute);font-size:14px;margin:0 0 8px}
 
 <details class="note">
   <summary>使い方とiPhoneでの注意</summary>
-  <p>・「曲を追加」でファイルアプリが開きます。「選択」から複数曲をまとめて選べます。フォルダごとの選択はiPhoneのSafariではできません。<br>
+  <p>・「曲を追加」でファイルアプリが開きます。「選択」から複数曲をまとめて選べます。<br>
+  ・「フォルダ」でフォルダを選ぶと、中のMP3（サブフォルダ含む）をまとめて取り込み、フォルダ名のプレイリストを自動で作ります。iOS 18.4以降が必要です。<br>
   ・プレイリストと曲名の一覧は、あなたのClaudeアカウントの個人用保存領域に保存されます（本人以外は見られません）。曲の音声データはこのiPhoneの中にだけ保存し、外部へは送信しません。<br>
   ・曲データが端末に残らなかった場合も、「曲を追加」で同じMP3（同じファイル名・同じサイズ）を選び直すと、プレイリストの中身が元に戻ります。<br>
   ・プレイリストを開いた状態で「曲を追加」すると、その曲は「すべての曲」とそのプレイリストの両方に入ります。<br>
@@ -275,13 +282,15 @@ function render(){
 }
 
 // ---- 曲の取り込み ----
-async function addFiles(files){
+async function addFiles(files,folder){
   const fs=[...files].filter(f=>/\.mp3$/i.test(f.name)||f.type==='audio/mpeg');
-  if(!fs.length){say('MP3ファイルが選ばれませんでした');return}
-  say('取り込み中…');
-  const target=view==='all'?null:lists.find(p=>p.id===view);
+  if(!fs.length){say(folder?'このフォルダにMP3が見つかりませんでした':'MP3ファイルが選ばれませんでした');return}
+  if(folder)fs.sort((a,b)=>(a.webkitRelativePath||a.name).localeCompare(b.webkitRelativePath||b.name,'ja',{numeric:true}));
+  let target=view==='all'?null:lists.find(p=>p.id===view);
+  if(folder){const nm=(fs[0].webkitRelativePath||'').split('/')[0]||'フォルダ';target=lists.find(p=>p.name===nm);if(!target){target={id:uid(),name:nm,ids:[],at:Date.now()};lists.push(target)}view=target.id}
   let n=0,back=0;
   for(const f of fs){
+    say(`取り込み中… ${n+1}/${fs.length}`);
     const id=sid(f.name,f.size);let s=songs.get(id);
     const tg=await readTags(f);
     const blob=new Blob([await f.arrayBuffer()],{type:'audio/mpeg'});
@@ -459,6 +468,7 @@ function pickSongs(p){
 
 // ---- 操作 ----
 $('file').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
+$('dir').addEventListener('change',e=>{addFiles(e.target.files,true);e.target.value=''});
 $('play').addEventListener('click',()=>au.paused?play():au.pause());
 $('next').addEventListener('click',()=>step(1));
 $('prev').addEventListener('click',()=>au.currentTime>3?au.currentTime=0:step(-1));
@@ -508,7 +518,7 @@ $('list').addEventListener('click',async e=>{
   }
   else if(d.rm!==undefined&&p){const id=ids[+d.rm];p.ids=p.ids.filter(x=>x!==id);saveList(p);render();say('このリストから外しました')}
 });
-document.querySelector('.pick').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click()}});
+document.querySelectorAll('.pick').forEach(l=>l.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$(l.htmlFor).click()}}));
 
 // ---- 起動 ----
 async function bootLocal(){
