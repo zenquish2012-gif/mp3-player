@@ -222,7 +222,10 @@ const fnv=s=>{let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=
 const sid=(name,size)=>'s'+fnv(name)+'-'+Number(size||0).toString(36);// 同じファイル名＋サイズ＝同じ曲
 const stat={local:'確認中',cloud:'確認中',blob:true};
 let db=null;
-function openDB(){return new Promise((res,rej)=>{let r;try{r=indexedDB.open('mp3player',1)}catch(e){return rej(e)}r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('songs',{keyPath:'id'});d.createObjectStore('lists',{keyPath:'id'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('blocked'));setTimeout(()=>rej(new Error('timeout')),5000)})}
+function openDB(){return new Promise((res,rej)=>{let r;try{r=indexedDB.open('mp3player',2)}catch(e){return rej(e)}r.onupgradeneeded=e=>{const d=r.result,tx=r.transaction;
+  if(e.oldVersion<1){d.createObjectStore('songs',{keyPath:'id'});d.createObjectStore('lists',{keyPath:'id'})}
+  if(e.oldVersion<2){const bs=d.createObjectStore('blobs',{keyPath:'id'});// 音声データを一覧とは別の棚に分ける（一覧を素早く出すため）
+    if(e.oldVersion>=1)tx.objectStore('songs').openCursor().onsuccess=ev=>{const c=ev.target.result;if(!c)return;const v=c.value;if(v.blob){bs.put({id:v.id,blob:v.blob,pic:v.pic||null});const m={...v};delete m.blob;delete m.pic;c.update(m)}c.continue()}}};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('blocked'));setTimeout(()=>rej(new Error('timeout')),5000)})}
 function run(store,mode,fn){return new Promise((res,rej)=>{if(!db)return rej(new Error('nodb'));let req;try{const t=db.transaction(store,mode);req=fn(t.objectStore(store));t.oncomplete=()=>res(req?req.result:null);t.onerror=t.onabort=()=>rej(t.error)}catch(e){rej(e)}})}
 const meta=s=>({id:s.id,name:s.name,size:s.size,title:s.title,artist:s.artist,album:s.album,at:s.at});
 const lmeta=p=>({id:p.id,name:p.name,ids:p.ids.slice(),at:p.at,up:p.up||p.at});
@@ -231,8 +234,8 @@ let cloud=null;const cq={};
 function cw(ref,fn){const k=ref.path;cq[k]=(cq[k]||Promise.resolve()).then(()=>fn(ref)).catch(e=>{if(e?.code==='quota_exceeded')say('アカウントの保存容量がいっぱいです')});return cq[k]}
 async function saveSongMeta(s,withBlob){
   if(db){
-    try{await run('songs','readwrite',o=>o.put(withBlob&&s.blob?{...meta(s),blob:s.blob,pic:s.pic||null}:{...meta(s),blob:null,pic:null}))}
-    catch{if(withBlob){stat.blob=false;try{await run('songs','readwrite',o=>o.put({...meta(s),blob:null,pic:null}))}catch{}}}
+    try{await run('songs','readwrite',o=>o.put(meta(s)))}catch{}
+    if(withBlob&&s.blob){try{await run('blobs','readwrite',o=>o.put({id:s.id,blob:s.blob,pic:s.pic||null}));s.has=true}catch{stat.blob=false}}
   }
   if(cloud)cw(cloud.songs.doc(s.id),r=>r.set(meta(s)));
 }
@@ -243,12 +246,22 @@ async function saveList(p){
   render();
 }
 async function delList(id){if(db)try{await run('lists','readwrite',o=>o.delete(id))}catch{}if(cloud)cw(cloud.lists.doc(id),r=>r.delete())}
-async function delSong(id){if(db)try{await run('songs','readwrite',o=>o.delete(id))}catch{}if(cloud)cw(cloud.songs.doc(id),r=>r.delete())}
+async function delSong(id){if(db)try{await run('songs','readwrite',o=>o.delete(id));await run('blobs','readwrite',o=>o.delete(id))}catch{}if(cloud)cw(cloud.songs.doc(id),r=>r.delete())}
 
 // ---- 状態 ----
 let songs=new Map(),lists=[],view='all';
 let queue=[],qname='',cur=null,order=[],shuffle=false,repeat=0;// repeat 0=off 1=all 2=one
-const ok=id=>!!songs.get(id)?.url;
+const ok=id=>{const s=songs.get(id);return !!(s&&(s.url||s.has))};
+async function ensure(s){// 音声データを必要になった時に読み出す
+  if(s.url)return true;if(!s.has||!db)return false;
+  try{const r=await run('blobs','readonly',o=>o.get(s.id));if(r&&r.blob){if(!s.url)attach(s,r.blob,r.pic);return true}}catch{}
+  s.has=false;return false;
+}
+const SILENT='data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//NwwAAAAAAAAAAAAEluZm8AAAAPAAAABgAAAykAWlpaWlpaWlpaWlpaWlpaWnt7e3t7e3t7e3t7e3t7e3t7nJycnJycnJycnJycnJycnL29vb29vb29vb29vb29vb293t7e3t7e3t7e3t7e3t7e3t7/////////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQCowAAAAAAAAMpso+sIAAAAAAAAAAAAAAAAAD/80DEAAAAA0gAAAAATEFNRTMuMTAwVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQsRbAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVVUxBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVf/zQMSkAAADSAAAAABVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NCxKMAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NAxKQAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVX/80LEowAAA0gAAAAAVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVU=';let unlocked=false;
+function unlock(){// iPhoneで、後から読み出した曲も再生できるよう、最初のタップで再生許可を得ておく
+  if(unlocked)return;unlocked=true;if(au.src&&!au.src.startsWith('data:'))return;
+  try{au.src=SILENT;const p=au.play();if(p)p.catch(()=>{})}catch{}
+}
 const viewIds=()=>view==='all'?[...songs.values()].sort((a,b)=>a.at-b.at).map(s=>s.id):(lists.find(p=>p.id===view)?.ids||[]).filter(id=>songs.has(id));
 const viewName=()=>view==='all'?'すべての曲':(lists.find(p=>p.id===view)?.name||'');
 function attach(s,blob,pic){
@@ -324,9 +337,12 @@ function showNow(){
   if('mediaSession' in navigator&&s){try{navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album||qname,artwork:s.picUrl?[{src:s.picUrl,sizes:'512x512',type:s.pic.type}]:[]})}catch{}}
   render();
 }
-function load(qi,autoplay){
-  const s=songs.get(queue[qi]);if(!s||!s.url)return;
-  cur=s.id;au.src=s.url;showNow();if(autoplay)play();
+async function load(qi,autoplay){
+  const s=songs.get(queue[qi]);if(!s)return;
+  cur=s.id;showNow();
+  if(!s.url&&!(await ensure(s))){render();say('曲データがありません。「曲を追加」で同じ曲を選び直してください');return}
+  if(cur!==s.id)return;
+  au.src=s.url;if(autoplay)play();
 }
 function play(){
   if(cur&&songs.get(cur))setTimeout(()=>analyze(songs.get(cur)),400);
@@ -341,6 +357,7 @@ function step(d){
   load(order[k],true);
 }
 au.addEventListener('ended',()=>{
+  if(au.src.startsWith('data:'))return;
   if(repeat===2){au.currentTime=0;play();return}
   const k=order.indexOf(queue.indexOf(cur))+1;
   if(k>0&&k<order.length)load(order[k],true);
@@ -355,7 +372,7 @@ au.addEventListener('timeupdate',()=>{
   $('tc').textContent=fmt(au.currentTime);
   if('mediaSession' in navigator&&navigator.mediaSession.setPositionState&&isFinite(au.duration)){try{navigator.mediaSession.setPositionState({duration:au.duration,position:Math.min(au.currentTime,au.duration),playbackRate:au.playbackRate})}catch{}}
 });
-au.addEventListener('error',()=>{if(cur)say('この曲は再生できませんでした')});
+au.addEventListener('error',()=>{if(cur&&!au.src.startsWith('data:'))say('この曲は再生できませんでした')});
 
 if('mediaSession' in navigator){
   const ms=navigator.mediaSession,h=(a,f)=>{try{ms.setActionHandler(a,f)}catch{}};
@@ -468,9 +485,9 @@ function pickSongs(p){
 // ---- 操作 ----
 $('file').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
 $('dir').addEventListener('change',e=>{addFiles(e.target.files,true);e.target.value=''});
-$('play').addEventListener('click',()=>au.paused?play():au.pause());
-$('next').addEventListener('click',()=>step(1));
-$('prev').addEventListener('click',()=>au.currentTime>3?au.currentTime=0:step(-1));
+$('play').addEventListener('click',()=>{unlock();au.paused?play():au.pause()});
+$('next').addEventListener('click',()=>{unlock();step(1)});
+$('prev').addEventListener('click',()=>{unlock();if(au.currentTime>3&&!au.src.startsWith('data:'))au.currentTime=0;else step(-1)});
 $('pos').addEventListener('input',()=>{dragging=true;$('tc').textContent=fmt(+$('pos').value)});
 $('pos').addEventListener('change',()=>{au.currentTime=+$('pos').value;dragging=false});
 $('shuf').addEventListener('click',()=>{shuffle=!shuffle;$('shuf').classList.toggle('on',shuffle);$('shuf').ariaPressed=shuffle;makeOrder();say(shuffle?'シャッフル：オン':'シャッフル：オフ')});
@@ -482,7 +499,7 @@ $('tabs').addEventListener('click',e=>{
 $('acts').addEventListener('click',async e=>{
   const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   const p=lists.find(x=>x.id===view);
-  if(a==='playall'){setQueue(viewIds(),viewName(),true)}
+  if(a==='playall'){unlock();setQueue(viewIds(),viewName(),true)}
   else if(a==='addto'&&p)pickSongs(p);
   else if(a==='rename'&&p)nameDialog('名前を変更',p.name,'変更',v=>{if(qname===p.name)qname=v;p.name=v;saveList(p);showNow()});
   else if(a==='dellist'&&p){
@@ -500,7 +517,7 @@ $('acts').addEventListener('click',async e=>{
 $('list').addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;const d=t.dataset;
   const ids=viewIds(),p=lists.find(x=>x.id===view);
-  if(d.i!==undefined){const id=ids[+d.i];if(!ok(id)){say('曲データがありません。「曲を追加」で同じ曲を選び直してください');return}setQueue(ids,viewName(),true,id)}
+  if(d.i!==undefined){unlock();const id=ids[+d.i];if(!ok(id)){say('曲データがありません。「曲を追加」で同じ曲を選び直してください');return}setQueue(ids,viewName(),true,id)}
   else if(d.add)pickLists(d.add);
   else if(d.del){
     const id=d.del;if(armed!=='d'+id){arm('d'+id);return}
@@ -520,15 +537,17 @@ $('list').addEventListener('click',async e=>{
 document.querySelectorAll('.pick').forEach(l=>l.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$(l.htmlFor).click()}}));
 
 // ---- 起動 ----
+if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{});
 async function bootLocal(){
   try{
     db=await openDB();
-    const [ss,ls]=await Promise.all([run('songs','readonly',o=>o.getAll()),run('lists','readonly',o=>o.getAll())]);
+    const [ss,ls,bk]=await Promise.all([run('songs','readonly',o=>o.getAll()),run('lists','readonly',o=>o.getAll()),run('blobs','readonly',o=>o.getAllKeys())]);
+    const have=new Set(bk||[]);
     const remap={};
     for(const r of ss||[]){
       let id=r.id,size=r.size??r.blob?.size??0;
-      if(!/^s/.test(id)){id=sid(r.name,size);remap[r.id]=id;try{await run('songs','readwrite',o=>{o.delete(r.id);return o.put({...r,id,size})})}catch{}}
-      const s={id,name:r.name,size,title:r.title,artist:r.artist,album:r.album,at:r.at};attach(s,r.blob,r.pic);songs.set(id,s);
+      if(!/^s/.test(id)){id=sid(r.name,size);remap[r.id]=id;try{await run('songs','readwrite',o=>{o.delete(r.id);return o.put({...meta(r),id,size})});const b=await run('blobs','readonly',o=>o.get(r.id));if(b){await run('blobs','readwrite',o=>{o.delete(r.id);return o.put({...b,id})});have.add(id)}}catch{}}
+      songs.set(id,{id,name:r.name,size,title:r.title,artist:r.artist,album:r.album,at:r.at,url:'',picUrl:'',has:have.has(id)});
     }
     lists=(ls||[]).map(p=>{const q={...p,ids:(p.ids||[]).map(x=>remap[x]||x)};if(Object.keys(remap).length)run('lists','readwrite',o=>o.put(lmeta(q))).catch(()=>{});return q});
     stat.local='OK';
@@ -566,6 +585,7 @@ async function bootCloud(){
   await bootLocal();
   try{navigator.storage?.persist?.()}catch{}
   if(songs.size)setQueue(viewIds(),viewName(),false);
+  setTimeout(async()=>{for(const s of [...songs.values()]){if(!s.url&&s.has){await ensure(s);await new Promise(r=>setTimeout(r,0))}}},300);// 残りの音声は画面表示後に裏で準備
   await bootCloud();
   if(!cur&&songs.size)setQueue(viewIds(),viewName(),false);
 })();
