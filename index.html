@@ -66,7 +66,8 @@ li .chev{color:var(--mute);padding-right:6px}
 .lh{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding-bottom:4px;flex-wrap:wrap}
 .lh h2{font-size:17px;margin:0;font-weight:800;overflow-wrap:anywhere}
 .lh h2 small{color:var(--mute);font-weight:400;font-size:14px;margin-left:6px}
-.lh .acts{display:flex;gap:2px;margin-left:auto}
+.lh .acts{display:flex;gap:2px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.lh .acts button{white-space:nowrap}
 .lh .acts button{color:var(--mute);font-size:14px;padding:0 10px}
 .lh .acts .pl{color:var(--acc);font-weight:700}
 .lh .acts .armed{color:#fff;background:#c0264f}
@@ -79,7 +80,10 @@ li .t b,li .t span{display:block;overflow:hidden;text-overflow:ellipsis;white-sp
 li .t b{font-weight:700}
 li .t span{color:var(--mute);font-size:13px}
 li.cur .t b,li.cur .n{color:var(--acc)}
-li .ib{color:var(--mute);min-width:40px}
+li .ib{color:var(--mute);min-width:38px}
+li .ib.addb{color:var(--acc)}
+.addnow{color:var(--acc);font-size:14px;font-weight:700;padding:0 14px;border:1.5px solid var(--acc);border-radius:999px;min-height:36px;margin-top:6px}
+.addnow[hidden]{display:none}
 li .ib svg{width:20px;height:20px}
 li .ib.armed{color:#fff;background:#c0264f}
 .miss{background:#14284d;color:#bcd6ff;border-radius:12px;padding:10px 12px;font-size:14px;margin:10px 0}
@@ -118,6 +122,7 @@ dialog .sub{color:var(--mute);font-size:14px;margin:0 0 8px}
     <p id="title">曲が選ばれていません</p>
     <p id="artist">「曲を追加」からファイルアプリのMP3を選んでください</p>
     <p id="from"></p>
+    <button class="addnow" id="addnow" hidden>＋ この曲をプレイリストに追加</button>
   </div>
   <div class="seek">
     <input id="pos" type="range" min="0" max="0" step="0.1" value="0" aria-label="再生位置" disabled>
@@ -149,7 +154,7 @@ dialog .sub{color:var(--mute);font-size:14px;margin:0 0 8px}
   ・曲データが端末に残らなかった場合も、「曲を追加」で同じMP3（同じファイル名・同じサイズ）を選び直すと、プレイリストの中身が元に戻ります。<br>
   ・プレイリストを開いた状態で「曲を追加」すると、その曲は「すべての曲」とそのプレイリストの両方に入ります。<br>
   ・下の「ライブラリ」からアルバムやプレイリストを開き、‹で一覧に戻ります。フォルダで取り込んだものは「アルバム」、自分で作ったものは「プレイリスト」に分かれます（詳細画面のボタンで入れ替え可能）。<br>
-  ・「すべての曲」で各曲の＋を押すと、入れるプレイリストを選べます。プレイリスト内では↑↓で並べ替え、×でそのリストから外せます（曲自体は消えません）。<br>
+  ・各曲の＋（すべての曲・アルバム・プレイリストのどこでも）か、再生中の曲の「＋ この曲をプレイリストに追加」で、1曲ずつプレイリストに入れられます。プレイリスト内では↑↓で並べ替え、×でそのリストから外せます（曲自体は消えません）。<br>
   ・iOSは、ブラウザ内の保存データを消すことがあります。元のMP3はファイルアプリに残しておいてください。一覧の下の「保存状態」で現在の保存先を確認できます。<br>
   ・画面ロック中やほかのアプリ使用中も再生は続く想定です。ロック画面の操作ボタンは、表示環境によっては出ない場合があります。</p>
 </details>
@@ -312,11 +317,11 @@ function render(){
   $('vname').innerHTML=`<button class="back" data-a="home" aria-label="ライブラリに戻る">${svg(I.back)}</button>${esc(viewName())}<small>${ids.length}曲${ids.length?'・合計 '+(unk&&unk===ids.length?'計算中':fmtLong(tot)+(unk?`＋${unk}曲計算中`:'')):''}</small>`;
   $('acts').innerHTML=view==='all'
     ?(songs.size?`<button data-a="playall" class="pl">▶ 全曲再生</button><button data-a="wipe" class="${armed==='wipe'?'armed':''}">${armed==='wipe'?'もう一度で全削除':'すべて削除'}</button>`:'')
-    :`${ids.length?'<button data-a="playall" class="pl">▶ 再生</button>':''}<button data-a="addto">曲を選ぶ</button><button data-a="kind">${lists.find(p=>p.id===view)?.kind==='album'?'プレイリストにする':'アルバムにする'}</button><button data-a="rename">名前変更</button><button data-a="dellist" class="${armed==='dellist'?'armed':''}">${armed==='dellist'?'もう一度で削除':'削除'}</button>`;
+    :`${ids.length?'<button data-a="playall" class="pl">▶ 再生</button>':''}<button data-a="addto">曲を選ぶ</button><button data-a="kind">${lists.find(p=>p.id===view)?.kind==='album'?'プレイリストへ':'アルバムへ'}</button><button data-a="rename">名前変更</button><button data-a="dellist" class="${armed==='dellist'?'armed':''}">${armed==='dellist'?'もう一度で削除':'削除'}</button>`;
   const isAll=view==='all';
   $('list').innerHTML=ids.map((id,i)=>{const s=songs.get(id);return`<li class="${id===cur?'cur':''} ${ok(id)?'':'off'}"><button class="row" data-i="${i}"><span class="n">${i+1}</span><span class="t"><b>${esc(s.title)}</b><span>${ok(id)?esc([s.artist,s.dur?fmt(s.dur):''].filter(Boolean).join(' ・ ')):'曲データなし（選び直すと戻ります）'}</span></span></button>${
-    isAll?`<button class="ib" data-add="${esc(id)}" aria-label="${esc(s.title)}をプレイリストに追加">${svg(I.plus)}</button><button class="ib ${armed==='d'+id?'armed':''}" data-del="${esc(id)}" aria-label="${esc(s.title)}を削除">${svg(armed==='d'+id?I.bin:I.x)}</button>`
-    :`<button class="ib" data-mv="${i}" data-d="-1" aria-label="上へ" ${i?'':'disabled'}>${svg(I.up)}</button><button class="ib" data-mv="${i}" data-d="1" aria-label="下へ" ${i<ids.length-1?'':'disabled'}>${svg(I.dn)}</button><button class="ib" data-rm="${i}" aria-label="${esc(s.title)}をこのリストから外す">${svg(I.x)}</button>`
+    isAll?`<button class="ib addb" data-add="${esc(id)}" aria-label="${esc(s.title)}をプレイリストに追加">${svg(I.plus)}</button><button class="ib ${armed==='d'+id?'armed':''}" data-del="${esc(id)}" aria-label="${esc(s.title)}を削除">${svg(armed==='d'+id?I.bin:I.x)}</button>`
+    :`<button class="ib addb" data-add="${esc(id)}" aria-label="${esc(s.title)}をプレイリストに追加">${svg(I.plus)}</button>${lists.find(p=>p.id===view)?.kind==='album'?'':`<button class="ib" data-mv="${i}" data-d="-1" aria-label="上へ" ${i?'':'disabled'}>${svg(I.up)}</button><button class="ib" data-mv="${i}" data-d="1" aria-label="下へ" ${i<ids.length-1?'':'disabled'}>${svg(I.dn)}</button>`}<button class="ib" data-rm="${i}" aria-label="${esc(s.title)}をこのリストから外す">${svg(I.x)}</button>`
   }</li>`}).join('');
   $('empty').hidden=!!ids.length;
   $('list').classList.remove('homel');
@@ -387,6 +392,7 @@ function showNow(){
   const s=songs.get(cur);
   $('title').textContent=s?s.title:'曲が選ばれていません';
   $('artist').textContent=s?[s.artist,s.album].filter(Boolean).join(' ・ '):'「曲を追加」からファイルアプリのMP3を選んでください';
+  $('addnow').hidden=!s;
   $('from').textContent=s&&qname?`再生中のリスト：${qname}`:'';
   document.title=s?`${s.title} - MP3プレーヤー`:'MP3プレーヤー';
   if('mediaSession' in navigator&&s){try{navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album||qname,artwork:s.picUrl?[{src:s.picUrl,sizes:'512x512',type:s.pic.type}]:[]})}catch{}}
@@ -522,13 +528,16 @@ function nameDialog(title,val,ok,fn){
 }
 function newList(then){nameDialog('新しいプレイリスト','',"作成",v=>{const p={id:uid(),name:v,ids:[],at:Date.now()};lists.push(p);saveList(p);then?then(p):(go(p.id),say(`「${v}」を作りました`))})}
 function pickLists(id){
-  const s=songs.get(id);
-  if(!lists.length){newList(p=>{p.ids.push(id);saveList(p);render();say(`「${p.name}」を作って追加しました`)});return}
-  dialog(`<h3>プレイリストに追加</h3><p class="sub">${esc(s.title)}</p>${lists.map(p=>`<label class="chk"><input type="checkbox" name="c" value="${esc(p.id)}" ${p.ids.includes(id)?'checked':''}>${esc(p.name)}</label>`).join('')}${btns('決定')}`,f=>{
-    const on=new Set([...f.querySelectorAll('input[name=c]:checked')].map(c=>c.value));
-    lists.forEach(p=>{const has=p.ids.includes(id);if(on.has(p.id)&&!has){p.ids.push(id);saveList(p)}else if(!on.has(p.id)&&has){p.ids=p.ids.filter(x=>x!==id);saveList(p)}});
-    render();say('プレイリストを更新しました');
+  const s=songs.get(id);if(!s)return;
+  const pls=lists.filter(p=>p.kind!=='album');
+  const mk=()=>newList(p=>{p.ids.push(id);saveList(p);say(`「${p.name}」を作って追加しました`)});
+  if(!pls.length){mk();return}
+  dialog(`<h3>プレイリストに追加</h3><p class="sub">${esc(s.title)}</p>${pls.map(p=>`<label class="chk"><input type="checkbox" name="c" value="${esc(p.id)}" ${p.ids.includes(id)?'checked':''}>${esc(p.name)}</label>`).join('')}<button type="button" class="chk" id="mknew" style="width:100%;justify-content:start;color:var(--acc);font-weight:700;border-radius:0">＋ 新しいプレイリストを作って追加</button>${btns('決定')}`,f=>{
+    const on=new Set([...f.querySelectorAll('input[name=c]:checked')].map(c=>c.value));let add=0;
+    pls.forEach(p=>{const has=p.ids.includes(id);if(on.has(p.id)&&!has){p.ids.push(id);saveList(p);add++}else if(!on.has(p.id)&&has){p.ids=p.ids.filter(x=>x!==id);saveList(p)}});
+    render();say(add?`${add}件のプレイリストに追加しました`:'プレイリストを更新しました');
   });
+  $('mknew').onclick=()=>{$('dlg').close();setTimeout(mk,50)};
 }
 function pickSongs(p){
   const all=[...songs.values()].sort((a,b)=>a.at-b.at);
@@ -549,6 +558,7 @@ $('pos').addEventListener('input',()=>{dragging=true;$('tc').textContent=fmt(+$(
 $('pos').addEventListener('change',()=>{au.currentTime=+$('pos').value;dragging=false});
 $('shuf').addEventListener('click',()=>{shuffle=!shuffle;$('shuf').classList.toggle('on',shuffle);$('shuf').ariaPressed=shuffle;makeOrder();say(shuffle?'シャッフル：オン':'シャッフル：オフ')});
 $('rep').addEventListener('click',()=>{repeat=(repeat+1)%3;const L=['オフ','全曲','1曲'];$('rep').classList.toggle('on',repeat>0);$('rep1').textContent=repeat===2?'1':'';$('rep').ariaLabel='リピート: '+L[repeat];say('リピート：'+L[repeat])});
+$('addnow').addEventListener('click',()=>{if(cur)pickLists(cur)});
 $('vname').addEventListener('click',e=>{if(e.target.closest('[data-a="home"]'))go('home')});
 $('acts').addEventListener('click',async e=>{
   const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
