@@ -102,6 +102,25 @@ dialog .btns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 dialog .btns button{padding:0 18px;border-radius:999px}
 dialog .ok{background:var(--acc);color:#fff;font-weight:700}
 dialog .sub{color:var(--mute);font-size:14px;margin:0 0 8px}
+
+/* 横長の広い画面（折りたたみ端末・iPad・横向き）：左＝音量表示と操作、右＝曲リスト */
+@media (min-width:700px) and (min-aspect-ratio:5/4){
+  body{overflow:hidden}
+  main{max-width:none;height:100vh;height:100dvh;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);column-gap:clamp(20px,4vw,48px);padding:max(10px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+  header{grid-column:1/3}
+  .now{grid-column:1;grid-row:2;margin:0;min-height:0;grid-template-rows:minmax(0,1fr) auto auto auto auto;gap:clamp(4px,1.5vh,14px);padding-top:8px}
+  .art{width:100%;height:100%;aspect-ratio:auto;min-height:0;margin:0}
+  .meta{text-align:left}
+  #title{font-size:clamp(18px,3.2vh,28px)}
+  .ctl .big{width:clamp(52px,9vh,72px);height:clamp(52px,9vh,72px)}
+  .side{grid-column:2;grid-row:2;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 4px 16px}
+  .side section{margin-top:4px}
+  .lh{position:sticky;top:0;background:var(--bg);z-index:1}
+}
+@media (min-width:700px) and (min-aspect-ratio:5/4) and (max-height:500px){
+  .meta #artist,.meta #from,.msg{display:none}
+  .addnow{min-height:30px;margin-top:2px}
+}
 </style>
 </head>
 <body>
@@ -138,6 +157,7 @@ dialog .sub{color:var(--mute);font-size:14px;margin:0 0 8px}
   <p class="msg" id="msg" role="status"></p>
 </div>
 
+<div class="side">
 <section>
   <div class="lh"><h2 id="vname">すべての曲</h2><div class="acts" id="acts"></div></div>
   <p class="miss" id="miss" hidden></p>
@@ -158,6 +178,7 @@ dialog .sub{color:var(--mute);font-size:14px;margin:0 0 8px}
   ・iOSは、ブラウザ内の保存データを消すことがあります。元のMP3はファイルアプリに残しておいてください。一覧の下の「保存状態」で現在の保存先を確認できます。<br>
   ・画面ロック中やほかのアプリ使用中も再生は続く想定です。ロック画面の操作ボタンは、表示環境によっては出ない場合があります。</p>
 </details>
+</div>
 </main>
 
 <dialog id="dlg"><form method="dialog" id="dform"></form></dialog>
@@ -349,7 +370,7 @@ function renderHome(){
   $('stat').textContent=`保存状態：プレイリスト＝${stat.cloud==='OK'?'アカウントに保存':stat.local==='OK'?'この端末のみ':'保存不可'}／曲データ＝${stat.local!=='OK'?'保存不可':stat.blob?'この端末に保存':'容量不足で保存できず'}（アカウント：${stat.cloud}・端末：${stat.local}）`;
   const none=!songs.size;$('prev').disabled=$('next').disabled=$('play').disabled=none;
 }
-function go(v){view=v;armed=null;render();const sec=$('list').closest('section');if(sec&&sec.getBoundingClientRect().top<0)sec.scrollIntoView({block:'start'})}
+function go(v){view=v;armed=null;render();const sec=$('list').closest('section');const sd=document.querySelector('.side');if(sd&&getComputedStyle(sd).overflowY==='auto'){sd.scrollTop=0;return}if(sec&&sec.getBoundingClientRect().top<0)sec.scrollIntoView({block:'start'})}
 
 // ---- 曲の取り込み ----
 async function addFiles(files,folder){
