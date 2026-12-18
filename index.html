@@ -227,7 +227,7 @@ function openDB(){return new Promise((res,rej)=>{let r;try{r=indexedDB.open('mp3
   if(e.oldVersion<2){const bs=d.createObjectStore('blobs',{keyPath:'id'});// 音声データを一覧とは別の棚に分ける（一覧を素早く出すため）
     if(e.oldVersion>=1)tx.objectStore('songs').openCursor().onsuccess=ev=>{const c=ev.target.result;if(!c)return;const v=c.value;if(v.blob){bs.put({id:v.id,blob:v.blob,pic:v.pic||null});const m={...v};delete m.blob;delete m.pic;c.update(m)}c.continue()}}};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('blocked'));setTimeout(()=>rej(new Error('timeout')),5000)})}
 function run(store,mode,fn){return new Promise((res,rej)=>{if(!db)return rej(new Error('nodb'));let req;try{const t=db.transaction(store,mode);req=fn(t.objectStore(store));t.oncomplete=()=>res(req?req.result:null);t.onerror=t.onabort=()=>rej(t.error)}catch(e){rej(e)}})}
-const meta=s=>({id:s.id,name:s.name,size:s.size,title:s.title,artist:s.artist,album:s.album,at:s.at});
+const meta=s=>({id:s.id,name:s.name,size:s.size,title:s.title,artist:s.artist,album:s.album,at:s.at,dur:s.dur||0});
 const lmeta=p=>({id:p.id,name:p.name,ids:p.ids.slice(),at:p.at,up:p.up||p.at});
 // アカウント側
 let cloud=null;const cq={};
@@ -269,18 +269,43 @@ function attach(s,blob,pic){
   s.blob=blob||null;s.pic=pic||null;s.url=blob?URL.createObjectURL(blob):'';s.picUrl=pic?URL.createObjectURL(pic):'';
 }
 
+
+// ---- 曲の長さ（MP3のヘッダーから計算。再生時に実測値で補正） ----
+async function mp3dur(blob){
+  try{
+    let off=0;const h=new Uint8Array(await blob.slice(0,10).arrayBuffer());
+    if(h[0]===73&&h[1]===68&&h[2]===51){off=10+((h[6]&127)<<21|(h[7]&127)<<14|(h[8]&127)<<7|(h[9]&127));if(h[5]&16)off+=10}
+    const b=new Uint8Array(await blob.slice(off,off+131072).arrayBuffer());
+    const BR1=[0,32,40,48,56,64,80,96,112,128,160,192,224,256,320],BR2=[0,8,16,24,32,40,48,56,64,80,96,112,128,144,160],SRS={3:[44100,48000,32000],2:[22050,24000,16000],0:[11025,12000,8000]};
+    for(let i=0;i+40<b.length;i++){
+      if(b[i]!==0xFF||(b[i+1]&0xE0)!==0xE0)continue;
+      const ver=(b[i+1]>>3)&3,lay=(b[i+1]>>1)&3,bi=b[i+2]>>4,si=(b[i+2]>>2)&3,pad=(b[i+2]>>1)&1,ch=b[i+3]>>6;
+      if(ver===1||lay!==1||bi===0||bi===15||si===3)continue;
+      const v1=ver===3,sr=SRS[ver][si],br=(v1?BR1:BR2)[bi]*1000,spf=v1?1152:576,len=Math.floor(spf/8*br/sr)+pad;
+      if(i+len+1<b.length&&(b[i+len]!==0xFF||(b[i+len+1]&0xE0)!==0xE0))continue;
+      const x=i+4+(v1?(ch===3?17:32):(ch===3?9:17)),tag=String.fromCharCode(b[x],b[x+1],b[x+2],b[x+3]);
+      if((tag==='Xing'||tag==='Info')&&(b[x+7]&1)){const n=(b[x+8]<<24|b[x+9]<<16|b[x+10]<<8|b[x+11])>>>0;if(n)return n*spf/sr}
+      const v=i+36;if(String.fromCharCode(b[v],b[v+1],b[v+2],b[v+3])==='VBRI'){const n=(b[v+14]<<24|b[v+15]<<16|b[v+16]<<8|b[v+17])>>>0;if(n)return n*spf/sr}
+      return (blob.size-off-i)*8/br;
+    }
+  }catch{}
+  return 0;
+}
+const fmtLong=t=>{t=Math.round(t);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return h?`${h}時間${String(m).padStart(2,'0')}分`:`${m}分${String(s).padStart(2,'0')}秒`};
+
 // ---- 描画 ----
 let armed=null;
 function arm(key){armed=key;clearTimeout(arm.t);arm.t=setTimeout(()=>{armed=null;render()},3000);render()}
 function render(){
   $('tabs').innerHTML=[{id:'all',name:'すべての曲'},...lists].map(p=>`<button role="tab" data-v="${esc(p.id)}" aria-selected="${p.id===view}">${esc(p.name)}</button>`).join('')+`<button class="add" id="newpl">${svg(I.plus).replace('<svg','<svg style="width:18px;height:18px"')} 新しいプレイリスト</button>`;
   const ids=viewIds(),miss=ids.filter(id=>!ok(id)).length;
-  $('vname').innerHTML=`${esc(viewName())}<small>${ids.length}曲</small>`;
+  const tot=ids.reduce((a,id)=>a+(songs.get(id).dur||0),0),unk=ids.filter(id=>!songs.get(id).dur).length;
+  $('vname').innerHTML=`${esc(viewName())}<small>${ids.length}曲${ids.length?'・合計 '+(unk&&unk===ids.length?'計算中':fmtLong(tot)+(unk?`＋${unk}曲計算中`:'')):''}</small>`;
   $('acts').innerHTML=view==='all'
     ?(songs.size?`<button data-a="playall" class="pl">▶ 全曲再生</button><button data-a="wipe" class="${armed==='wipe'?'armed':''}">${armed==='wipe'?'もう一度で全削除':'すべて削除'}</button>`:'')
     :`${ids.length?'<button data-a="playall" class="pl">▶ 再生</button>':''}<button data-a="addto">曲を選ぶ</button><button data-a="rename">名前変更</button><button data-a="dellist" class="${armed==='dellist'?'armed':''}">${armed==='dellist'?'もう一度で削除':'削除'}</button>`;
   const isAll=view==='all';
-  $('list').innerHTML=ids.map((id,i)=>{const s=songs.get(id);return`<li class="${id===cur?'cur':''} ${ok(id)?'':'off'}"><button class="row" data-i="${i}"><span class="n">${i+1}</span><span class="t"><b>${esc(s.title)}</b><span>${ok(id)?esc(s.artist||''):'曲データなし（選び直すと戻ります）'}</span></span></button>${
+  $('list').innerHTML=ids.map((id,i)=>{const s=songs.get(id);return`<li class="${id===cur?'cur':''} ${ok(id)?'':'off'}"><button class="row" data-i="${i}"><span class="n">${i+1}</span><span class="t"><b>${esc(s.title)}</b><span>${ok(id)?esc([s.artist,s.dur?fmt(s.dur):''].filter(Boolean).join(' ・ ')):'曲データなし（選び直すと戻ります）'}</span></span></button>${
     isAll?`<button class="ib" data-add="${esc(id)}" aria-label="${esc(s.title)}をプレイリストに追加">${svg(I.plus)}</button><button class="ib ${armed==='d'+id?'armed':''}" data-del="${esc(id)}" aria-label="${esc(s.title)}を削除">${svg(armed==='d'+id?I.bin:I.x)}</button>`
     :`<button class="ib" data-mv="${i}" data-d="-1" aria-label="上へ" ${i?'':'disabled'}>${svg(I.up)}</button><button class="ib" data-mv="${i}" data-d="1" aria-label="下へ" ${i<ids.length-1?'':'disabled'}>${svg(I.dn)}</button><button class="ib" data-rm="${i}" aria-label="${esc(s.title)}をこのリストから外す">${svg(I.x)}</button>`
   }</li>`}).join('');
@@ -306,6 +331,7 @@ async function addFiles(files,folder){
     const tg=await readTags(f);
     const blob=new Blob([await f.arrayBuffer()],{type:'audio/mpeg'});
     if(s){if(!s.url)back++}else{s={id,name:f.name,size:f.size,title:tg.title||f.name.replace(/\.mp3$/i,''),artist:tg.artist||'',album:tg.album||'',at:Date.now()+n};songs.set(id,s)}
+    if(!s.dur)s.dur=await mp3dur(blob);
     attach(s,blob,tg.pic);
     await saveSongMeta(s,true);
     if(target&&!target.ids.includes(id))target.ids.push(id);
@@ -365,7 +391,9 @@ au.addEventListener('ended',()=>{
 });
 au.addEventListener('play',()=>{$('pi').innerHTML='<path d="M7 5h4v14H7zm6 0h4v14h-4z"/>';$('play').ariaLabel='一時停止';$('now').classList.add('playing');if('mediaSession' in navigator)navigator.mediaSession.playbackState='playing'});
 au.addEventListener('pause',()=>{$('pi').innerHTML='<path d="M8 5v14l11-7z"/>';$('play').ariaLabel='再生';$('now').classList.remove('playing');if('mediaSession' in navigator)navigator.mediaSession.playbackState='paused'});
-au.addEventListener('loadedmetadata',()=>{$('pos').max=au.duration||0;$('pos').disabled=false;$('td').textContent=fmt(au.duration)});
+au.addEventListener('loadedmetadata',()=>{
+  const cs=songs.get(cur);if(cs&&!au.src.startsWith('data:')&&isFinite(au.duration)&&au.duration>0&&Math.abs((cs.dur||0)-au.duration)>1){cs.dur=au.duration;saveSongMeta(cs,false);render()}
+  $('pos').max=au.duration||0;$('pos').disabled=false;$('td').textContent=fmt(au.duration)});
 let dragging=false;
 au.addEventListener('timeupdate',()=>{
   if(!dragging)$('pos').value=au.currentTime;
@@ -547,7 +575,7 @@ async function bootLocal(){
     for(const r of ss||[]){
       let id=r.id,size=r.size??r.blob?.size??0;
       if(!/^s/.test(id)){id=sid(r.name,size);remap[r.id]=id;try{await run('songs','readwrite',o=>{o.delete(r.id);return o.put({...meta(r),id,size})});const b=await run('blobs','readonly',o=>o.get(r.id));if(b){await run('blobs','readwrite',o=>{o.delete(r.id);return o.put({...b,id})});have.add(id)}}catch{}}
-      songs.set(id,{id,name:r.name,size,title:r.title,artist:r.artist,album:r.album,at:r.at,url:'',picUrl:'',has:have.has(id)});
+      songs.set(id,{id,name:r.name,size,title:r.title,artist:r.artist,album:r.album,at:r.at,dur:r.dur||0,url:'',picUrl:'',has:have.has(id)});
     }
     lists=(ls||[]).map(p=>{const q={...p,ids:(p.ids||[]).map(x=>remap[x]||x)};if(Object.keys(remap).length)run('lists','readwrite',o=>o.put(lmeta(q))).catch(()=>{});return q});
     stat.local='OK';
@@ -566,7 +594,7 @@ async function bootCloud(){
     const [ss,ls]=await Promise.all([ref.songs.get(),ref.lists.get()]);
     clearTimeout(tm);cloud=ref;stat.cloud='OK';
     const cs=new Set();
-    ss.docs.forEach(x=>{const r=x.data();if(!r)return;cs.add(x.id);if(!songs.has(x.id)){const s={id:x.id,name:r.name,size:r.size,title:r.title,artist:r.artist||'',album:r.album||'',at:r.at||0,url:'',picUrl:''};songs.set(x.id,s);if(db)run('songs','readwrite',o=>o.put({...meta(s),blob:null,pic:null})).catch(()=>{})}});
+    ss.docs.forEach(x=>{const r=x.data();if(!r)return;cs.add(x.id);{const l=songs.get(x.id);if(l&&!l.dur&&r.dur)l.dur=r.dur}if(!songs.has(x.id)){const s={id:x.id,name:r.name,size:r.size,title:r.title,artist:r.artist||'',album:r.album||'',at:r.at||0,dur:r.dur||0,url:'',picUrl:''};songs.set(x.id,s);if(db)run('songs','readwrite',o=>o.put({...meta(s),blob:null,pic:null})).catch(()=>{})}});
     const fresh=!ss.metadata.fromCache&&!ls.metadata.fromCache;
     if(fresh)songs.forEach(s=>{if(!cs.has(s.id))cw(cloud.songs.doc(s.id),r=>r.set(meta(s)))});
     const cl=new Map(ls.docs.map(x=>[x.id,x.data()]).filter(x=>x[1]));
@@ -585,7 +613,7 @@ async function bootCloud(){
   await bootLocal();
   try{navigator.storage?.persist?.()}catch{}
   if(songs.size)setQueue(viewIds(),viewName(),false);
-  setTimeout(async()=>{for(const s of [...songs.values()]){if(!s.url&&s.has){await ensure(s);await new Promise(r=>setTimeout(r,0))}}},300);// 残りの音声は画面表示後に裏で準備
+  setTimeout(async()=>{let k=0;for(const s of [...songs.values()]){if(!s.url&&s.has){await ensure(s);await new Promise(r=>setTimeout(r,0))}if(!s.dur&&s.blob){s.dur=await mp3dur(s.blob);if(s.dur){saveSongMeta(s,false);if(++k%20===0)render()}}}if(k)render()},300);// 残りの音声は画面表示後に裏で準備
   await bootCloud();
   if(!cur&&songs.size)setQueue(viewIds(),viewName(),false);
 })();
