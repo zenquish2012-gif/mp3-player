@@ -140,6 +140,41 @@ body{background:repeating-linear-gradient(90deg,#ffffff05 0 1px,transparent 1px 
   .addnow{display:none!important}
   .now .ctl button,.now .ctl .big{height:42px}
 }
+/* ---- 上下分割（折りたたみ端末を90度に開いた状態／手動切替）：上＝カセット風の一覧、下＝プレーヤー ---- */
+.splitbtn{display:none}
+@media (min-width:560px){.splitbtn{display:inline-flex}}
+.splitbtn[aria-pressed=true]{background:#ffd9b0;color:#7a3a05;border-color:#ffd9b0}
+body.split{overflow:hidden;--bot:50dvh}
+@media (vertical-viewport-segments:2){body.split{--bot:calc(100dvh - env(viewport-segment-top 0 1))}}
+body.split main{max-width:none;height:100vh;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) var(--bot);gap:0;padding:max(6px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+body.split header{grid-column:1;grid-row:1;padding-bottom:6px}
+body.split .side{grid-column:1;grid-row:2;min-height:0;overflow-y:auto;background:transparent;padding:0 0 12px;border-radius:0}
+body.split .side .note{display:none}
+body.split .lh{position:sticky;top:0;background:#123270;z-index:1}
+body.split .now{grid-column:1;grid-row:3;margin:0;min-height:0;border-radius:22px 22px 0 0;border-bottom:0;padding:12px 16px max(10px,env(safe-area-inset-bottom));display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:auto auto auto minmax(0,1fr);grid-template-areas:"art meta" "art seek" "art ctl" "art .";column-gap:20px;row-gap:6px;align-content:start}
+body.split .now .art{grid-area:art;height:100%;width:100%;aspect-ratio:auto;min-height:0}
+body.split .now .meta{grid-area:meta;text-align:left}
+body.split .now .seek{grid-area:seek}
+body.split .now .ctl{grid-area:ctl}
+body.split .now .msg,body.split .now #artist{display:none}
+body.split .now .addnow{min-height:30px;margin-top:4px;font-size:13px}
+body.split #title{font-size:20px}
+/* カセット風の一覧 */
+ol.tapes{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;padding-top:8px}
+ol.tapes li.grp{grid-column:1/-1;padding:6px 2px 0}
+ol.tapes li.tape{border:0;display:block}
+.tp{width:100%;aspect-ratio:1.75;display:grid;grid-template-rows:1fr auto;padding:7% 7% 9%;border-radius:10px;background:linear-gradient(#3a3f4a,#23272f);box-shadow:0 6px 14px #0006,inset 0 1px 0 #ffffff22;color:#24324d;text-align:left;place-items:stretch}
+.tp .lbl{background:#e9e4d6;border-radius:5px;padding:7px 9px 0;display:flex;flex-direction:column;gap:1px;background-image:linear-gradient(#2d5bb5,#2d5bb5),linear-gradient(#e8892a,#e8892a);background-size:100% 4px,100% 2px;background-position:0 4px,0 10px;background-repeat:no-repeat;padding-top:15px;min-height:0}
+.tp.pl .lbl{background-image:linear-gradient(#1f8a5b,#1f8a5b),linear-gradient(#e8892a,#e8892a)}
+.tp.all .lbl{background-image:linear-gradient(#7a3fb0,#7a3fb0),linear-gradient(#e8892a,#e8892a)}
+.tp .lbl b{font-size:14px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tp .lbl small{font-size:11px;color:#5b6680}
+.tp .win{margin:6px 14% 0;height:22px;border-radius:11px;background:#14171d;display:flex;justify-content:space-between;align-items:center;padding:0 6px}
+.tp .win i{width:16px;height:16px;border-radius:50%;background:radial-gradient(circle,#14171d 0 3px,#f2f2ee 3px 6px,#6b4630 6px)}
+.tp:active{transform:translateY(2px)}
+li.tape.playing .tp{outline:3px solid #ffb020;outline-offset:2px}
+li.tape.playing .win i{animation:spin 2s linear infinite}
+@media(prefers-reduced-motion:reduce){li.tape.playing .win i{animation:none}}
 </style>
 </head>
 <body>
@@ -147,6 +182,7 @@ body{background:repeating-linear-gradient(90deg,#ffffff05 0 1px,transparent 1px 
 <header>
   <h1>MP3</h1>
   <div class="picks">
+  <button class="pick sub splitbtn" id="splitbtn" aria-pressed="false" aria-label="上下分割の切り替え"><svg viewBox="0 0 24 24"><path d="M4 4h16v7H4zm0 9h16v7H4z"/></svg>分割</button>
   <label class="pick sub" for="dir" tabindex="0"><svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>フォルダ</label>
   <label class="pick" for="file" tabindex="0"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>曲を追加</label>
   </div>
@@ -364,7 +400,7 @@ function render(){
     :`<button class="ib addb" data-add="${esc(id)}" aria-label="${esc(s.title)}をプレイリストに追加">${svg(I.plus)}</button>${lists.find(p=>p.id===view)?.kind==='album'?'':`<button class="ib" data-mv="${i}" data-d="-1" aria-label="上へ" ${i?'':'disabled'}>${svg(I.up)}</button><button class="ib" data-mv="${i}" data-d="1" aria-label="下へ" ${i<ids.length-1?'':'disabled'}>${svg(I.dn)}</button>`}<button class="ib" data-rm="${i}" aria-label="${esc(s.title)}をこのリストから外す">${svg(I.x)}</button>`
   }</li>`}).join('');
   $('empty').hidden=!!ids.length;
-  $('list').classList.remove('homel');
+  $('list').classList.remove('homel','tapes');
   $('empty').innerHTML=isAll?'まだ曲がありません。<br>右上の「曲を追加」→ ファイルアプリで複数選択できます。':'このプレイリストは空です。<br>「曲を選ぶ」か「曲を追加」で曲を入れてください。';
   $('miss').hidden=!miss;
   $('miss').textContent=`${miss}曲は曲データが残っていません。「曲を追加」で同じMP3を選び直すと、プレイリストの中身ごと元に戻ります。`;
@@ -380,9 +416,16 @@ function renderHome(){
   $('vname').innerHTML='ライブラリ';
   $('acts').innerHTML='<button data-a="newpl" class="new">＋ 新しいプレイリスト</button>';
   $('list').classList.add('homel');
+  if(isSplit()){
+    const tape=(id,cls,name,ids)=>{const on=queue.length&&cur&&ids.includes(cur)&&(id==='all'?qname==='すべての曲':qname===name);return`<li class="tape${on?' playing':''}"><button class="tp ${cls}" data-open="${esc(id)}" aria-label="${esc(name)}を開く"><span class="lbl"><b>${esc(name)}</b><small>${tsum(ids)}</small></span><span class="win"><i></i><i></i></span></button></li>`};
+    $('list').classList.add('tapes');
+    $('list').innerHTML=tape('all','all','すべての曲',allIds())+`<li class="grp">アルバム（${al.length}）</li>`+al.map(p=>tape(p.id,'al',p.name,ids(p))).join('')+`<li class="grp">プレイリスト（${pl.length}）</li>`+pl.map(p=>tape(p.id,'pl',p.name,ids(p))).join('');
+  }else{
+  $('list').classList.remove('tapes');
   $('list').innerHTML=row('all',I.all,'すべての曲',allIds())
     +`<li class="grp">アルバム（${al.length}）</li>`+(al.length?al.map(p=>row(p.id,I.album,p.name,ids(p))).join(''):'<li class="grp" style="font-weight:400;padding-top:4px">「フォルダ」で取り込むと、ここに並びます</li>')
     +`<li class="grp">プレイリスト（${pl.length}）</li>`+(pl.length?pl.map(p=>row(p.id,I.pl,p.name,ids(p))).join(''):'<li class="grp" style="font-weight:400;padding-top:4px">「＋ 新しいプレイリスト」で作れます</li>');
+  }
   $('empty').hidden=!!songs.size;$('empty').innerHTML='まだ曲がありません。<br>右上の「曲を追加」か「フォルダ」から取り込んでください。';
   const miss=allIds().filter(id=>!ok(id)).length;$('miss').hidden=!miss;
   $('miss').textContent=`${miss}曲は曲データが残っていません。「曲を追加」で同じMP3を選び直すと、プレイリストの中身ごと元に戻ります。`;
@@ -687,6 +730,21 @@ $('list').addEventListener('click',async e=>{
   else if(d.rm!==undefined&&p){const id=ids[+d.rm];p.ids=p.ids.filter(x=>x!==id);saveList(p);render();say('このリストから外しました')}
 });
 document.querySelectorAll('.pick').forEach(l=>l.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$(l.htmlFor).click()}}));
+
+
+// ---- 上下分割：折りたたみ（Device Posture API）を検知、または手動で切り替え ----
+const dpost=navigator.devicePosture;let splitPref=null;try{const v=localStorage.getItem('mp3split');splitPref=v===null?null:v==='1'}catch{}
+const isSplit=()=>document.body.classList.contains('split');
+function applySplit(){
+  const folded=dpost?.type==='folded'||matchMedia('(device-posture: folded)').matches;
+  const on=splitPref!==null?splitPref:(folded&&innerWidth>innerHeight);
+  if(on!==isSplit()){document.body.classList.toggle('split',on);render()}
+  $('splitbtn').setAttribute('aria-pressed',String(on));
+}
+$('splitbtn').addEventListener('click',()=>{splitPref=!isSplit();try{localStorage.setItem('mp3split',splitPref?'1':'0')}catch{}applySplit();say(splitPref?'上下分割：オン':'上下分割：オフ')});
+dpost?.addEventListener?.('change',()=>{splitPref=null;try{localStorage.removeItem('mp3split')}catch{}applySplit()});// 開き方が変わったら自動判定に戻す
+addEventListener('resize',()=>applySplit());
+applySplit();
 
 // ---- 起動 ----
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{});
