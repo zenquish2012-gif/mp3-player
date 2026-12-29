@@ -181,8 +181,8 @@ li.tape.playing .win i{animation:spin 2s linear infinite}
 .seg button[aria-selected=true]{background:var(--acc);color:#fff}
 .lh .acts button.on{color:#fff;background:#2d57a6}
 .bigadd{margin-top:12px;background:var(--acc);color:#fff;font-weight:700;padding:0 20px;border-radius:999px}
-#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translate(-50%,140%);display:flex;align-items:center;gap:10px;background:#0b1730;color:#fff;border:1px solid #2d57a6;border-radius:14px;padding:6px 6px 6px 16px;box-shadow:0 10px 30px #000a;max-width:min(92vw,520px);z-index:50;transition:transform .2s;font-size:14px}
-#toast.show{transform:translate(-50%,0)}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translate(-50%,calc(100% + 60px));visibility:hidden;display:flex;align-items:center;gap:10px;background:#0b1730;color:#fff;border:1px solid #2d57a6;border-radius:14px;padding:6px 6px 6px 16px;box-shadow:0 10px 30px #000a;max-width:min(92vw,520px);z-index:50;transition:transform .2s;font-size:14px}
+#toast.show{transform:translate(-50%,0);visibility:visible}
 #toast button{background:var(--acc);color:#fff;font-weight:700;padding:0 16px;border-radius:10px;min-height:40px;white-space:nowrap}
 #toast button[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
@@ -201,6 +201,25 @@ dialog.sheet input[type=search]{width:100%;font:inherit;font-size:16px;padding:1
 .tg{min-width:52px;padding:0 12px;border-radius:999px;border:1.5px solid var(--acc);color:var(--acc);font-weight:700;white-space:nowrap}
 .tg.on{background:var(--acc);color:#fff}
 dialog.sheet .btns{align-items:center;margin-top:4px}.btns .cnt{margin-right:auto;color:var(--mute);font-size:14px}
+/* ---- ドライブモード：大きな3ボタンと曲名だけ。動く表示・リスト操作は出さない ---- */
+.drivebtn{min-width:44px;padding:0 10px!important}
+#drive{position:fixed;inset:0;z-index:40;background:#05070c;color:#f5f7fb;display:none;grid-template-rows:auto minmax(0,1fr) minmax(0,1.4fr);padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));gap:12px}
+#drive.on{display:grid}
+body.driving{overflow:hidden}
+#drive .dtop{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#drive .dexit{min-height:56px;padding:0 22px;border-radius:14px;background:#1b2130;color:#f5f7fb;font-size:18px;font-weight:700}
+#drive .dinfo{color:#9aa6bd;font-size:18px;font-variant-numeric:tabular-nums}
+#drive .dmeta{display:flex;flex-direction:column;justify-content:center;min-height:0;overflow:hidden}
+#drive .dtitle{font-size:clamp(28px,7vw,52px);font-weight:800;line-height:1.15;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#drive .dartist{font-size:clamp(18px,4vw,26px);color:#9aa6bd;margin:6px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#drive .dctl{display:grid;grid-template-columns:1fr 1.35fr 1fr;gap:12px;min-height:0}
+#drive .dctl button{border-radius:24px;background:#1b2130;color:#f5f7fb;min-height:120px;height:100%}
+#drive .dctl button:active{background:#2a3347}
+#drive .dctl .dplay{background:#ff8a1f;color:#111}
+#drive .dctl .dplay:active{background:#ffa552}
+#drive .dctl svg{width:clamp(64px,18vmin,120px);height:clamp(64px,18vmin,120px)}
+@media (orientation:portrait){#drive .dctl{grid-template-columns:1fr 1fr;grid-template-rows:1.3fr 1fr;grid-template-areas:"p p" "a b"}#drive .dplay{grid-area:p}#drive #dprev{grid-area:a}#drive #dnext{grid-area:b}#drive .dtitle{font-size:clamp(30px,9vw,52px)}}
+@media (orientation:landscape){#drive{grid-template-rows:auto minmax(0,.8fr) minmax(0,1.6fr)}}
 </style>
 </head>
 <body>
@@ -208,6 +227,7 @@ dialog.sheet .btns{align-items:center;margin-top:4px}.btns .cnt{margin-right:aut
 <header>
   <h1>MP3</h1>
   <div class="picks">
+  <button class="pick sub drivebtn" id="drivebtn" aria-label="ドライブモード"><svg viewBox="0 0 24 24"><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11a2 2 0 0 1 2 2v4h-2v2h-3v-2H8v2H5v-2H3v-4a2 2 0 0 1 2-2zm2.1 0h9.8l-1-3H8.1zM6.5 15.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm11 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/></svg></button>
   <button class="pick sub splitbtn" id="splitbtn" aria-pressed="false" aria-label="上下分割の切り替え"><svg viewBox="0 0 24 24"><path d="M4 4h16v7H4zm0 9h16v7H4z"/></svg>分割</button>
   <label class="pick sub" for="dir" tabindex="0"><svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>フォルダ</label>
   <label class="pick" for="file" tabindex="0"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>曲を追加</label>
@@ -257,11 +277,21 @@ dialog.sheet .btns{align-items:center;margin-top:4px}.btns .cnt{margin-right:aut
   ・下の「プレイリスト｜アルバム｜曲」で一覧を切り替えます。プレイリストを開いて「＋ 曲を追加」を押すと、検索しながら曲やアルバムを続けて追加できます。アルバムを開いて「＋ 全曲をプレイリストへ」で丸ごと追加できます。並べ替え・削除は「編集」を押すと表示されます。<br>
   ・各曲の＋（すべての曲・アルバム・プレイリストのどこでも）か、再生中の曲の「＋ この曲をプレイリストに追加」で、1曲ずつプレイリストに入れられます。プレイリスト内では↑↓で並べ替え、×でそのリストから外せます（曲自体は消えません）。<br>
   ・iOSは、ブラウザ内の保存データを消すことがあります。元のMP3はファイルアプリに残しておいてください。一覧の下の「保存状態」で現在の保存先を確認できます。<br>
+  ・右上の車のボタンで「ドライブモード」になります。大きな前・再生・次のボタンと曲名だけを表示し、画面が自動で消えなくなります。曲選びは停車中に行い、走行中はハンドルやBluetooth機器のボタンでの操作をおすすめします。<br>
   ・画面ロック中やほかのアプリ使用中も再生は続く想定です。ロック画面の操作ボタンは、表示環境によっては出ない場合があります。</p>
 </details>
 </div>
 </main>
 
+<div id="drive" role="dialog" aria-label="ドライブモード" aria-modal="true">
+  <div class="dtop"><button class="dexit" id="dexit">終了</button><span class="dinfo" id="dinfo"></span></div>
+  <div class="dmeta"><p class="dtitle" id="dtitle">曲が選ばれていません</p><p class="dartist" id="dartist"></p></div>
+  <div class="dctl">
+    <button id="dprev" aria-label="前の曲"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6L18 6v12z"/></svg></button>
+    <button id="dplay" class="dplay" aria-label="再生"><svg viewBox="0 0 24 24" id="dpi"><path d="M8 5v14l11-7z"/></svg></button>
+    <button id="dnext" aria-label="次の曲"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+  </div>
+</div>
 <div id="toast" role="status"><span></span><button type="button" hidden></button></div>
 <dialog id="dlg"><form method="dialog" id="dform"></form></dialog>
 
@@ -512,6 +542,7 @@ function showNow(){
   $('artist').textContent=s?[s.artist,s.album].filter(Boolean).join(' ・ '):'「曲を追加」からファイルアプリのMP3を選んでください';
   $('addnow').hidden=!s;
   $('from').textContent=s&&qname?`再生中のリスト：${qname}`:'';
+  if(typeof driveSync==='function')driveSync();
   document.title=s?`${s.title} - MP3プレーヤー`:'MP3プレーヤー';
   if('mediaSession' in navigator&&s){try{navigator.mediaSession.metadata=new MediaMetadata({title:s.title,artist:s.artist,album:s.album||qname,artwork:s.picUrl?[{src:s.picUrl,sizes:'512x512',type:s.pic.type}]:[]})}catch{}}
   render();
@@ -798,6 +829,33 @@ $('splitbtn').addEventListener('click',()=>{splitPref=!isSplit();try{localStorag
 dpost?.addEventListener?.('change',()=>{splitPref=null;try{localStorage.removeItem('mp3split')}catch{}applySplit()});// 開き方が変わったら自動判定に戻す
 addEventListener('resize',()=>applySplit());
 applySplit();
+
+// ---- ドライブモード ----
+let wl=null;
+async function keepAwake(){try{if('wakeLock' in navigator&&document.visibilityState==='visible'&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch{wl=null}}
+const driving=()=>$('drive').classList.contains('on');
+function driveSync(){
+  if(!driving())return;const s=songs.get(cur);
+  $('dtitle').textContent=s?s.title:'曲が選ばれていません';$('dartist').textContent=s?(s.artist||qname||''):'';
+  $('dinfo').textContent=qname?`${qname}`:'';
+  $('dpi').innerHTML=au.paused?'<path d="M8 5v14l11-7z"/>':'<path d="M7 5h4v14H7zm6 0h4v14h-4z"/>';$('dplay').ariaLabel=au.paused?'再生':'一時停止';
+}
+function driveOn(){
+  $('drive').classList.add('on');document.body.classList.add('driving');driveSync();keepAwake();
+  let seen=false;try{seen=localStorage.getItem('mp3drive')==='1'}catch{}
+  if(!seen){try{localStorage.setItem('mp3drive','1')}catch{}
+    dialog(`<h3>ドライブモードについて</h3><p class="sub" style="line-height:1.7">・曲やプレイリストは<b>停車中に</b>選んでから走り出してください。<br>・iPhoneは必ずホルダーに固定し、手に持って操作しないでください。走行中に画面を見続けることは法律で禁止されています。<br>・走行中の操作は、車のハンドルのボタンやBluetooth機器の再生・曲送りボタンをおすすめします。<br>・画面は自動で消えないようにします（電池の減りが早くなります）。</p><div class="btns"><button class="ok" value="ok">わかりました</button></div>`,()=>{});
+  }
+}
+function driveOff(){$('drive').classList.remove('on');document.body.classList.remove('driving');try{wl&&wl.release()}catch{}wl=null}
+$('drivebtn').addEventListener('click',driveOn);
+$('dexit').addEventListener('click',driveOff);
+$('dplay').addEventListener('click',()=>{unlock();au.paused?play():au.pause()});
+$('dnext').addEventListener('click',()=>{unlock();step(1)});
+$('dprev').addEventListener('click',()=>{unlock();if(au.currentTime>3&&!au.src.startsWith('data:'))au.currentTime=0;else step(-1)});
+au.addEventListener('play',driveSync);au.addEventListener('pause',driveSync);
+document.addEventListener('visibilitychange',()=>{if(driving()&&document.visibilityState==='visible')keepAwake()});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&driving()&&!$('dlg').open)driveOff()});
 
 // ---- 起動 ----
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{});
